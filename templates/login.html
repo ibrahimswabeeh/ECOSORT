@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in – EcoSort</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+</head>
+<body>
+<header class="site-header">
+  <a class="wordmark" href="/" aria-label="EcoSort home">
+    <svg viewBox="0 0 24 28" aria-hidden="true"><rect x="1" y="3" width="22" height="5" rx="1.5" fill="#1D5FC4"/><rect x="8" y="0" width="8" height="3" rx="1.5" fill="#1D5FC4"/><path d="M2.5 9h19l-2 18h-15z" fill="#1D5FC4"/></svg>
+    EcoSort
+  </a>
+</header>
+<main class="auth">
+  <div>
+    <h1>Sign in to sort your items.</h1>
+    <p class="lede">Your sorted items are saved to your history.</p>
+    <div class="bin-strip" aria-hidden="true"><span class="b1"></span><span class="b2"></span><span class="b3"></span><span class="b4"></span></div>
+  </div>
+  <div class="card">
+    <h2>Sign in</h2>
+    <div class="general-error" id="generalError" role="alert"></div>
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="identifier">Username or email</label>
+        <input type="text" id="identifier" class="form-input" autocomplete="username" autofocus>
+        <div class="field-error" id="identifierError"></div>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" class="form-input" autocomplete="current-password">
+        <div class="field-error" id="passwordError"></div>
+      </div>
+      <button type="submit" class="btn-primary" id="submitBtn">Sign in</button>
+    </form>
+    <p class="swap">New here? <a href="/register">Create an account</a></p>
+  </div>
+</main>
+<script>
+const form = document.getElementById('loginForm');
+const submitBtn = document.getElementById('submitBtn');
+const generalError = document.getElementById('generalError');
+
+function showFieldError(fieldId, message) {
+  const input = document.getElementById(fieldId);
+  const error = document.getElementById(fieldId + 'Error');
+  input.classList.add('error');
+  error.textContent = message;
+  error.classList.add('visible');
+}
+
+function clearErrors() {
+  document.querySelectorAll('.form-input').forEach(i => i.classList.remove('error'));
+  document.querySelectorAll('.field-error').forEach(e => { e.textContent = ''; e.classList.remove('visible'); });
+  generalError.textContent = '';
+  generalError.classList.remove('visible');
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearErrors();
+
+  const identifier = document.getElementById('identifier').value.trim();
+  const password = document.getElementById('password').value;
+
+  let hasError = false;
+  if (!identifier) { showFieldError('identifier', 'Enter your username or email'); hasError = true; }
+  if (!password) { showFieldError('password', 'Enter your password'); hasError = true; }
+  if (hasError) return;
+
+  submitBtn.disabled = true;
+  submitBtn.classList.add('loading');
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password })
+    });
+    const data = await res.json();
+
+    if (data.success) {
+      const next = new URLSearchParams(window.location.search).get('next') || '/';
+      window.location.href = next;
+    } else {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('loading');
+      if (data.errors) {
+        Object.entries(data.errors).forEach(([field, msg]) => {
+          if (field === 'general') {
+            generalError.textContent = msg;
+            generalError.classList.add('visible');
+          } else {
+            showFieldError(field, msg);
+          }
+        });
+      }
+    }
+  } catch (err) {
+    submitBtn.disabled = false;
+    submitBtn.classList.remove('loading');
+    generalError.textContent = 'Could not reach the server. Check your connection and try again.';
+    generalError.classList.add('visible');
+  }
+});
+
+// Clear error on input
+['identifier', 'password'].forEach(id => {
+  document.getElementById(id).addEventListener('input', function() {
+    this.classList.remove('error');
+    document.getElementById(id + 'Error').classList.remove('visible');
+  });
+});
+</script>
+</body>
+</html>

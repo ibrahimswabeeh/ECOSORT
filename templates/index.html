@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EcoSort – Which bin does it go in?</title>
+<meta name="description" content="Upload a photo of a household item and EcoSort tells you what it is and which bin it goes in.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+</head>
+<body>
+
+<header class="site-header">
+  <a class="wordmark" href="/" aria-label="EcoSort home">
+    <svg viewBox="0 0 24 28" aria-hidden="true"><rect x="1" y="3" width="22" height="5" rx="1.5" fill="#1D5FC4"/><rect x="8" y="0" width="8" height="3" rx="1.5" fill="#1D5FC4"/><path d="M2.5 9h19l-2 18h-15z" fill="#1D5FC4"/></svg>
+    EcoSort
+  </a>
+  <nav class="site-nav" aria-label="Page sections">
+    <a href="#top">Sort an item</a>
+    <a href="#items">What goes where</a>
+    <a href="#how">How it works</a>
+  </nav>
+  <div class="header-auth" id="navAuth">
+    <a class="btn" href="/login">Sign in</a>
+    <a class="btn-solid" href="/register">Create account</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="top">
+    <div>
+      <h1>Which bin does it go in?</h1>
+      <p class="lede">Upload a photo of one item. EcoSort names it and points you to the right bin.</p>
+      <p class="fine">It recognises 30 common household items, from tea bags to steel cans.</p>
+    </div>
+
+    <div class="tool">
+      <div class="dropzone" id="uploadZone" role="button" tabindex="0" aria-label="Choose or drop a photo of an item">
+        <img class="preview" id="previewImg" alt="The photo you chose">
+        <svg id="uploadIcon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15a3 3 0 0 1 3-3h5l3-4h14l3 4h5a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><circle cx="24" cy="24" r="7"/></svg>
+        <span class="main" id="uploadMain">Drop a photo here</span>
+        <span class="sub" id="uploadSub">or click to choose one. JPG or PNG, up to 10 MB.</span>
+
+        <div class="gate" id="authGate">
+          <h2>Sign in to sort items</h2>
+          <p>It takes a minute to make an account, and your sorted items are saved to your history.</p>
+          <div class="row">
+            <a class="btn-solid" href="/login">Sign in</a>
+            <a class="btn" href="/register">Create account</a>
+          </div>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*">
+
+      <div class="working" id="loadingArea" role="status"><span class="spin"></span>Looking at your photo…</div>
+      <div class="problem" id="errorMsg" role="alert"></div>
+
+      <div class="actions">
+        <button class="btn-solid" id="btnClassify" type="button" style="display:none">Sort this item</button>
+        <button class="btn" id="btnReset" type="button" style="display:none">Choose another photo</button>
+      </div>
+
+      <div class="result" id="resultArea" aria-live="polite">
+        <div class="head">
+          <div class="item" id="resultLabel"></div>
+          <div class="goes">Goes in <span class="chip" id="resultBin"></span><span class="sure" id="resultConf"></span></div>
+        </div>
+        <p class="tip" id="resultTip"></p>
+        <p class="unsure" id="resultUnsure">Not very sure about this one. Check the other guesses, or try a clearer photo with one item in frame.</p>
+        <h3>Other things it considered</h3>
+        <ul class="guesses" id="resultBars"></ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="bins-wrap">
+    <ul class="bins" id="bins" aria-label="The four bins">
+      <li class="bin" data-bin="recycle"><div class="lid"></div><div class="body"><span class="name">Recycling</span><span class="what">16 items. Bottles, cans, jars, paper and cardboard.</span></div></li>
+      <li class="bin" data-bin="compost"><div class="lid"></div><div class="body"><span class="name">Compost</span><span class="what">4 items. Coffee grounds, eggshells, tea bags and food scraps.</span></div></li>
+      <li class="bin" data-bin="dropoff"><div class="lid"></div><div class="body"><span class="name">Drop-off point</span><span class="what">3 items. Plastic bags to a store, clothes and shoes to a donation bank.</span></div></li>
+      <li class="bin" data-bin="general"><div class="lid"></div><div class="body"><span class="name">General waste</span><span class="what">7 items. Straws, cutlery, cups, lids, foam and bin bags.</span></div></li>
+    </ul>
+    <p class="bins-note">Collection rules differ from city to city. Treat the answer as a good guide, and check your local council for anything unusual.</p>
+  </div>
+
+  <section class="section" id="items">
+    <h2>What goes where</h2>
+    <p class="intro">On 3,000 photos it had never seen, EcoSort named the right item <strong>81 times in 100</strong>. Where two look-alikes share a bin, such as tin and aluminum food cans, or cardboard boxes and packaging, it picked the right bin <strong>86 times in 100</strong>.</p>
+    <div class="ledger" id="ledger"></div>
+    <p class="legend">The bar under each item shows how often it was named correctly in testing. Items marked “often confused” look very like another item, usually one that goes in the same bin.</p>
+  </section>
+
+  <section class="section" id="how">
+    <h2>How it works</h2>
+    <dl class="how">
+      <div><dt>The photos</dt><dd>About 15,000 images of 30 kinds of household waste. 12,000 were used to teach the model and 3,000 were kept back to test it.</dd></div>
+      <div><dt>The model</dt><dd>MobileNetV2, already trained on millions of everyday photos, then adjusted to recognise waste. It looks at a 128 × 128 pixel version of your image.</dd></div>
+      <div><dt>The training</dt><dd>Eight rounds with the base model held fixed, then more rounds adjusting its last layers, stopping when the test score stopped improving.</dd></div>
+      <div><dt>The advice</dt><dd>The model only picks an item. The bin and the tip come from a fixed table written for each of the 30 items.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>EcoSort. Built with TensorFlow and Flask.</span>
+  <span>Tested accuracy: 81% on 3,000 unseen photos.</span>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// ── Which bin each disposal type from the server belongs to ─────────────────
+const BIN_OF   = { 'Recyclable':'recycle', 'Compostable':'compost', 'General Waste':'general', 'Soft Plastic':'dropoff', 'Donate/Textile':'dropoff' };
+const BIN_NAME = { recycle:'Recycling', compost:'Compost', dropoff:'Drop-off point', general:'General waste' };
+
+// ── Per-item results from testing (recall on the 3,000 unseen photos).
+//    Update these numbers if you retrain the model. [label, bin, recall] ─────
+const ITEMS = [
+  ['Aerosol cans','recycle',.839],['Aluminum food cans','recycle',.455],['Aluminum soda cans','recycle',.766],
+  ['Cardboard boxes','recycle',.620],['Cardboard packaging','recycle',.578],['Glass beverage bottles','recycle',.880],
+  ['Glass cosmetic containers','recycle',.897],['Glass food jars','recycle',.887],['Magazines','recycle',.858],
+  ['Newspaper','recycle',.814],['Office paper','recycle',.732],['Plastic detergent bottles','recycle',.884],
+  ['Plastic food containers','recycle',.890],['Plastic soda bottles','recycle',.670],['Plastic water bottles','recycle',.820],
+  ['Steel food cans','recycle',.602],
+  ['Coffee grounds','compost',.980],['Eggshells','compost',.886],['Food waste','compost',.933],['Tea bags','compost',.718],
+  ['Clothing','dropoff',.885],['Shoes','dropoff',.915],['Plastic shopping bags','dropoff',.800],
+  ['Disposable plastic cutlery','general',.913],['Paper cups','general',.774],['Plastic cup lids','general',.823],
+  ['Plastic straws','general',.914],['Plastic trash bags','general',.859],['Styrofoam cups','general',.861],
+  ['Styrofoam food containers','general',.871],
+];
+
+function renderLedger() {
+  const ledger = document.getElementById('ledger');
+  ['recycle','compost','dropoff','general'].forEach(bin => {
+    const rows = ITEMS.filter(i => i[1] === bin).sort((a,b) => b[2] - a[2]);
+    const col = document.createElement('section');
+    col.dataset.bin = bin;
+    const h = document.createElement('h3'); h.textContent = BIN_NAME[bin];
+    const c = document.createElement('p');  c.className = 'count'; c.textContent = rows.length + ' items';
+    const ul = document.createElement('ul');
+    rows.forEach(([label,, recall]) => {
+      const li = document.createElement('li');
+      if (recall < 0.65) li.className = 'weak';
+      const n = document.createElement('span'); n.className = 'name'; n.textContent = label;
+      const p = document.createElement('span'); p.className = 'pct';  p.textContent = Math.round(recall * 100) + '%';
+      const t = document.createElement('span'); t.className = 'track';
+      const f = document.createElement('span'); f.className = 'fill'; f.style.width = (recall * 100) + '%';
+      t.appendChild(f); li.append(n, p, t); ul.appendChild(li);
+    });
+    col.append(h, c, ul); ledger.appendChild(col);
+  });
+}
+renderLedger();
+
+// ── Auth state ───────────────────────────────────────────────────────────────
+let currentUser = null, isAuthenticated = false;
+
+async function checkAuth() {
+  try {
+    const res = await fetch('/api/auth/me');
+    const data = await res.json();
+    isAuthenticated = !!data.authenticated;
+    currentUser = data.user || null;
+  } catch (e) { isAuthenticated = false; currentUser = null; }
+  updateNav(); updateUploadZone();
+}
+
+function updateNav() {
+  const nav = document.getElementById('navAuth');
+  nav.textContent = '';
+  if (isAuthenticated && currentUser) {
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = currentUser.username;
+    const out = document.createElement('button'); out.className = 'btn'; out.type = 'button'; out.textContent = 'Sign out';
+    out.addEventListener('click', handleLogout);
+    nav.append(who, out);
+  } else {
+    nav.innerHTML = '<a class="btn" href="/login">Sign in</a><a class="btn-solid" href="/register">Create account</a>';
+  }
+}
+
+function updateUploadZone() {
+  document.getElementById('authGate').classList.toggle('visible', !isAuthenticated);
+}
+
+async function handleLogout() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    showToast('You are signed out', 'success');
+    setTimeout(() => window.location.reload(), 800);
+  } catch (e) { showToast('Could not sign out. Try again.', 'error'); }
+}
+
+let toastTimer;
+function showToast(message, type) {
+  const t = document.getElementById('toast');
+  t.textContent = message; t.className = 'toast toast-' + type;
+  requestAnimationFrame(() => t.classList.add('visible'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('visible'), 3000);
+}
+
+// ── Classifier ───────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const zone = $('uploadZone'), fileInput = $('fileInput'), previewImg = $('previewImg');
+const uploadIcon = $('uploadIcon'), uploadMain = $('uploadMain'), uploadSub = $('uploadSub');
+const loadingArea = $('loadingArea'), resultArea = $('resultArea'), errorMsg = $('errorMsg');
+const btnClassify = $('btnClassify'), btnReset = $('btnReset'), bins = $('bins');
+let selectedFile = null;
+
+function openPicker() { if (isAuthenticated && !selectedFile) fileInput.click(); }
+zone.addEventListener('click', openPicker);
+zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); } });
+zone.addEventListener('dragover', e => { if (!isAuthenticated) return; e.preventDefault(); zone.classList.add('dragging'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
+zone.addEventListener('drop', e => {
+  if (!isAuthenticated) return;
+  e.preventDefault(); zone.classList.remove('dragging');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) setFile(f);
+  else showProblem('That file is not an image. Choose a JPG or PNG photo.');
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+function clearBins() { bins.removeAttribute('data-target'); bins.querySelectorAll('.bin').forEach(b => b.classList.remove('is-target')); }
+function showProblem(msg) { errorMsg.textContent = msg; errorMsg.style.display = 'block'; }
+
+function setFile(file) {
+  selectedFile = file;
+  previewImg.src = URL.createObjectURL(file);
+  previewImg.style.display = 'block';
+  [uploadIcon, uploadMain, uploadSub].forEach(el => el.style.display = 'none');
+  zone.classList.add('has-file');
+  btnClassify.style.display = 'block';
+  btnReset.style.display = 'block';
+  resultArea.style.display = 'none';
+  errorMsg.style.display = 'none';
+  clearBins();
+}
+
+btnClassify.addEventListener('click', classify);
+
+async function classify() {
+  if (!selectedFile) return;
+  if (!isAuthenticated) { window.location.href = '/login?next=/'; return; }
+
+  btnClassify.style.display = 'none';
+  loadingArea.style.display = 'flex';
+  resultArea.style.display = 'none';
+  errorMsg.style.display = 'none';
+  clearBins();
+
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+
+  try {
+    const res = await fetch('/predict', { method: 'POST', body: fd });
+    if (res.status === 401) {
+      loadingArea.style.display = 'none';
+      showToast('Your session ended. Sign in again to continue.', 'error');
+      setTimeout(() => { window.location.href = '/login?next=/'; }, 1500);
+      return;
+    }
+    const data = await res.json();
+    loadingArea.style.display = 'none';
+    if (!data.success) throw new Error(data.error || 'The photo could not be classified.');
+    showResult(data);
+  } catch (err) {
+    loadingArea.style.display = 'none';
+    // fetch() throws a TypeError only when the server could not be reached at all
+    showProblem(err instanceof TypeError
+      ? 'Could not reach the server. Check your connection and try again.'
+      : (err.message || 'The photo could not be classified.').replace(/\.?$/, '.') + ' Try another photo.');
+    btnClassify.style.display = 'block';
+  }
+}
+
+function showResult(data) {
+  const best = data.best;
+  const bin = BIN_OF[best.disposal] || 'general';
+
+  resultArea.dataset.bin = bin;
+  resultArea.style.setProperty('--bin', 'var(--' + bin + ')');
+  $('resultLabel').textContent = best.label;
+  $('resultBin').textContent = BIN_NAME[bin];
+  $('resultConf').textContent = Math.round(best.confidence) + '% sure';
+  $('resultTip').textContent = best.tip;
+  $('resultUnsure').style.display = best.confidence < 50 ? 'block' : 'none';
+
+  const list = $('resultBars'); list.textContent = '';
+  data.top5.forEach(item => {
+    const li = document.createElement('li');
+    const n = document.createElement('span'); n.textContent = item.label;
+    const p = document.createElement('span'); p.textContent = item.confidence.toFixed(1) + '%';
+    const t = document.createElement('span'); t.className = 'track';
+    const f = document.createElement('span'); f.className = 'fill'; f.style.width = Math.max(item.confidence, 1) + '%';
+    t.appendChild(f); li.append(n, p, t); list.appendChild(li);
+  });
+  resultArea.style.display = 'block';
+
+  // The matching bin lifts and opens; the others step back.
+  bins.dataset.target = bin;
+  bins.querySelectorAll('.bin').forEach(b => b.classList.toggle('is-target', b.dataset.bin === bin));
+}
+
+btnReset.addEventListener('click', () => {
+  selectedFile = null; fileInput.value = '';
+  previewImg.style.display = 'none';
+  [uploadIcon, uploadMain, uploadSub].forEach(el => el.style.display = '');
+  zone.classList.remove('has-file');
+  btnClassify.style.display = 'none'; btnReset.style.display = 'none';
+  resultArea.style.display = 'none'; errorMsg.style.display = 'none';
+  clearBins();
+});
+
+checkAuth();
+</script>
+</body>
+</html>
