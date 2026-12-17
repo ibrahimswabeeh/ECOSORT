@@ -41,7 +41,7 @@
         <img class="preview" id="previewImg" alt="The photo you chose">
         <svg id="uploadIcon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15a3 3 0 0 1 3-3h5l3-4h14l3 4h5a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><circle cx="24" cy="24" r="7"/></svg>
         <span class="main" id="uploadMain">Drop a photo here</span>
-        <span class="sub" id="uploadSub">or click to choose one. JPG or PNG, up to 10 MB.</span>
+        <span class="sub" id="uploadSub">Tap or click to choose a photo from your gallery. Up to 10 MB.</span>
 
         <div class="gate" id="authGate">
           <h2>Sign in to sort items</h2>
@@ -53,11 +53,16 @@
         </div>
       </div>
       <input type="file" id="fileInput" accept="image/*">
+      <input type="file" id="cameraInput" accept="image/*" capture="environment">
 
-      <div class="working" id="loadingArea" role="status"><span class="spin"></span>Looking at your photo…</div>
+      <div class="working" id="loadingArea" role="status"><span class="spin"></span><span id="loadingText">Looking at your photo…</span></div>
       <div class="problem" id="errorMsg" role="alert"></div>
 
       <div class="actions">
+        <button class="btn btn-camera" id="btnCamera" type="button" style="display:none">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15a3 3 0 0 1 3-3h5l3-4h14l3 4h5a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><circle cx="24" cy="24" r="7"/></svg>
+          Take a photo with the camera
+        </button>
         <button class="btn-solid" id="btnClassify" type="button" style="display:none">Sort this item</button>
         <button class="btn" id="btnReset" type="button" style="display:none">Choose another photo</button>
       </div>
@@ -182,6 +187,7 @@ function updateNav() {
 
 function updateUploadZone() {
   document.getElementById('authGate').classList.toggle('visible', !isAuthenticated);
+  showCamera(isAuthenticated && !selectedFile);
 }
 
 async function handleLogout() {
@@ -204,6 +210,7 @@ function showToast(message, type) {
 // ── Classifier ───────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
 const zone = $('uploadZone'), fileInput = $('fileInput'), previewImg = $('previewImg');
+const cameraInput = $('cameraInput'), btnCamera = $('btnCamera');
 const uploadIcon = $('uploadIcon'), uploadMain = $('uploadMain'), uploadSub = $('uploadSub');
 const loadingArea = $('loadingArea'), resultArea = $('resultArea'), errorMsg = $('errorMsg');
 const btnClassify = $('btnClassify'), btnReset = $('btnReset'), bins = $('bins');
@@ -223,10 +230,24 @@ zone.addEventListener('drop', e => {
 });
 fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
 
+// Camera: on a phone, capture="environment" opens the camera app straight away (back camera).
+// The photo that comes back is handled exactly like one chosen from the gallery.
+function showCamera(show) { btnCamera.style.display = show ? '' : 'none'; }
+btnCamera.addEventListener('click', () => { if (isAuthenticated && !selectedFile) cameraInput.click(); });
+cameraInput.addEventListener('change', () => { if (cameraInput.files[0]) setFile(cameraInput.files[0]); });
+
 function clearBins() { bins.removeAttribute('data-target'); bins.querySelectorAll('.bin').forEach(b => b.classList.remove('is-target')); }
 function showProblem(msg) { errorMsg.textContent = msg; errorMsg.style.display = 'block'; }
 
+const MAX_BYTES = 10 * 1024 * 1024;        // the limit the server enforces on what it receives
+const MAX_PICK_BYTES = 60 * 1024 * 1024;   // phone cameras take 10-20 MB photos; we shrink them before upload
+
 function setFile(file) {
+  if (file.size > MAX_PICK_BYTES) {
+    fileInput.value = ''; cameraInput.value = '';
+    showProblem('That photo is too large. Choose a smaller one.');
+    return;
+  }
   selectedFile = file;
   previewImg.src = URL.createObjectURL(file);
   previewImg.style.display = 'block';
@@ -234,12 +255,44 @@ function setFile(file) {
   zone.classList.add('has-file');
   btnClassify.style.display = 'block';
   btnReset.style.display = 'block';
+  showCamera(false);
   resultArea.style.display = 'none';
   errorMsg.style.display = 'none';
   clearBins();
 }
 
 btnClassify.addEventListener('click', classify);
+
+// ── Helpers that make uploads reliable on phones and slow networks ────────────
+const MAX_SIDE = 1280;   // the model only looks at 128 px, so a smaller photo loses nothing
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function setLoading(msg) { $('loadingText').textContent = msg; }
+
+// Never throws. Returns null when the reply is empty or is not JSON.
+async function readJson(res) {
+  try { return JSON.parse(await res.text()); } catch (e) { return null; }
+}
+
+// Phone photos are 3 to 10 MB. Send a ~200 KB copy instead: faster on mobile data,
+// and the server needs less memory. Falls back to the original if anything goes wrong.
+async function shrinkPhoto(file) {
+  try {
+    if (!window.createImageBitmap || file.type === 'image/gif') return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 1.5 * 1024 * 1024) { if (bmp.close) bmp.close(); return file; }
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);          // transparent PNGs get a white background
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+    return (blob && blob.size < file.size) ? blob : file;
+  } catch (e) { return file; }
+}
 
 async function classify() {
   if (!selectedFile) return;
@@ -250,30 +303,57 @@ async function classify() {
   resultArea.style.display = 'none';
   errorMsg.style.display = 'none';
   clearBins();
+  setLoading('Preparing your photo…');
 
-  const fd = new FormData();
-  fd.append('file', selectedFile);
+  const photo = await shrinkPhoto(selectedFile);
+  if (photo.size > MAX_BYTES) {
+    loadingArea.style.display = 'none';
+    showProblem('That photo is larger than 10 MB and could not be made smaller. Try a different photo.');
+    btnClassify.style.display = 'block';
+    return;
+  }
+  const fileName = photo === selectedFile ? (selectedFile.name || 'photo.jpg') : 'photo.jpg';
 
-  try {
-    const res = await fetch('/predict', { method: 'POST', body: fd });
+  // The free server sleeps when idle and can take up to a minute to wake. If it gives no
+  // usable answer, wait a few seconds and try again instead of showing a confusing error.
+  let message = 'The photo could not be classified. Try another photo.';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    setLoading(attempt === 1 ? 'Looking at your photo…'
+                             : 'Waking up the server, one moment… (try ' + attempt + ' of 3)');
+    let res;
+    try {
+      const fd = new FormData();
+      fd.append('file', photo, fileName);
+      res = await fetch('/predict', { method: 'POST', body: fd });
+    } catch (e) {                                  // connection dropped or server restarting
+      message = 'Could not reach the server. Check your connection and try again.';
+      if (attempt < 3) { await sleep(4000); continue; }
+      break;
+    }
+
     if (res.status === 401) {
       loadingArea.style.display = 'none';
       showToast('Your session ended. Sign in again to continue.', 'error');
       setTimeout(() => { window.location.href = '/login?next=/'; }, 1500);
       return;
     }
-    const data = await res.json();
-    loadingArea.style.display = 'none';
-    if (!data.success) throw new Error(data.error || 'The photo could not be classified.');
-    showResult(data);
-  } catch (err) {
-    loadingArea.style.display = 'none';
-    // fetch() throws a TypeError only when the server could not be reached at all
-    showProblem(err instanceof TypeError
-      ? 'Could not reach the server. Check your connection and try again.'
-      : (err.message || 'The photo could not be classified.').replace(/\.?$/, '.') + ' Try another photo.');
-    btnClassify.style.display = 'block';
+
+    const data = await readJson(res);
+    if (res.ok && data && data.success) {
+      loadingArea.style.display = 'none';
+      showResult(data);
+      return;
+    }
+    if (data && data.error) { message = data.error; break; }    // a clear message from the server: show it
+
+    // Empty reply, 502/503/504 or an HTML error page: the server is starting up or restarting.
+    message = 'The server is still starting up. Please try again in a moment.';
+    if (attempt < 3) { await sleep(4000); continue; }
   }
+
+  loadingArea.style.display = 'none';
+  showProblem(message);
+  btnClassify.style.display = 'block';
 }
 
 function showResult(data) {
@@ -305,7 +385,8 @@ function showResult(data) {
 }
 
 btnReset.addEventListener('click', () => {
-  selectedFile = null; fileInput.value = '';
+  selectedFile = null; fileInput.value = ''; cameraInput.value = '';
+  showCamera(isAuthenticated);
   previewImg.style.display = 'none';
   [uploadIcon, uploadMain, uploadSub].forEach(el => el.style.display = '');
   zone.classList.remove('has-file');

@@ -138,7 +138,9 @@ form.addEventListener('submit', async (e) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ full_name: fullName, username, email, password })
     });
-    const data = await res.json();
+    let data = null;
+    try { data = JSON.parse(await res.text()); } catch (e) { /* not JSON */ }
+    if (!data) throw new Error('empty reply');
 
     if (data.success) {
       window.location.href = '/';
@@ -159,7 +161,9 @@ form.addEventListener('submit', async (e) => {
   } catch (err) {
     submitBtn.disabled = false;
     submitBtn.classList.remove('loading');
-    generalError.textContent = 'Could not reach the server. Check your connection and try again.';
+    generalError.textContent = (err instanceof TypeError)
+      ? 'Could not reach the server. Check your connection and try again.'
+      : 'The server is still starting up. Wait a few seconds and try again.';
     generalError.classList.add('visible');
   }
 });
